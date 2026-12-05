@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Karanlık Dosya — 3D Dedektif Oyunu</title>
+<style>
+  :root {
+    --bg-dark: #0b1020;
+    --bg-card: #111827;
+    --bg-panel: rgba(15, 23, 42, 0.92);
+    --gold: #d4af37;
+    --gold-soft: rgba(212, 175, 55, 0.22);
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+    --danger: #ef4444;
+    --success: #22c55e;
+    --border: rgba(212, 175, 55, 0.28);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: var(--bg-dark);
+    color: var(--text);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  #gameCanvas {
+    position: fixed; inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+    touch-action: none;
+  }
+  #hud {
+    position: fixed; top: 12px; left: 12px; right: 12px;
+    display: flex; align-items: center; justify-content: space-between;
+    pointer-events: none; z-index: 20;
+  }
+  .hud-pill {
+    pointer-events: auto;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    padding: 7px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex; align-items: center; gap: 8px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+  }
+  .hud-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .gold-text { color: var(--gold); }
+  .btn {
+    background: rgba(30, 41, 59, 0.9);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+  }
+  .btn:hover { background: rgba(51, 65, 85, 0.95); border-color: var(--gold); }
+  .btn:active { transform: scale(0.97); }
+  .btn-gold {
+    background: linear-gradient(135deg, #e0be4a, #b88e1d);
+    color: #0b1020;
+    border: none;
+    font-weight: 800;
+  }
+  .btn-gold:hover { filter: brightness(1.06); }
+  .btn-danger { background: rgba(127, 29, 29, 0.75); border-color: rgba(239, 68, 68, 0.5); }
+  .btn-small { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+
+  #prompt {
+    position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%);
+    background: var(--bg-panel); border: 1px solid var(--gold);
+    padding: 8px 16px; border-radius: 12px; font-size: 13px; font-weight: 600;
+    z-index: 22; pointer-events: none; display: none; text-align: center;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+  }
+  #crosshair {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 8px; height: 8px; border-radius: 50%;
+    border: 1.5px solid rgba(255,255,255,0.75);
+    background: rgba(212,175,55,0.45);
+    z-index: 15; pointer-events: none;
+  }
+  #toast {
+    position: fixed; left: 50%; top: 62px; transform: translateX(-50%);
+    background: var(--bg-panel); border: 1px solid var(--gold);
+    color: var(--text); padding: 8px 16px; border-radius: 10px;
+    font-size: 13px; font-weight: 600; z-index: 35;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    max-width: 90vw; text-align: center;
+  }
+  #toast.show { opacity: 1; }
+
+  /* Mobil D-Pad ve Aksiyon Butonları */
+  #mobileControls {
+    position: fixed; left: 14px; right: 14px; bottom: 14px;
+    display: flex; justify-content: space-between; align-items: flex-end;
+    pointer-events: none; z-index: 21;
+  }
+  .dpad {
+    display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 44px);
+    gap: 5px; pointer-events: auto;
+  }
+  .pad-btn {
+    background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(255,255,255,0.18);
+    color: #fff; border-radius: 10px; font-size: 14px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    touch-action: none;
+  }
+  .pad-btn:active { background: var(--gold); color: #0b1020; }
+  .mobile-actions { display: flex; gap: 8px; pointer-events: auto; flex-wrap: wrap; justify-content: flex-end; max-width: 220px; }
+
+  /* Overlay & Modallar */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(6, 10, 20, 0.82);
+    backdrop-filter: blur(8px); z-index: 40;
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .overlay.hidden { display: none; }
+  .modal {
+    width: 100%; max-width: 680px; max-height: 88vh; overflow-y: auto;
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 18px; padding: 22px; box-shadow: 0 24px 60px rgba(0,0,0,0.75);
+  }
+  .modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .modal-title { font-size: 20px; font-weight: 800; color: var(--gold); }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .grid-chapters {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 10px; margin-top: 10px;
+  }
+  .ch-card {
+    background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 12px; padding: 10px; cursor: pointer; text-align: left;
+    transition: border-color 0.15s ease, transform 0.12s ease;
+  }
+  .ch-card:hover:not(.locked) { border-color: var(--gold); transform: translateY(-2px); }
+  .ch-card.locked { opacity: 0.45; cursor: not-allowed; }
+  .ch-num { font-size: 11px; font-weight: 700; color: var(--gold); }
+  .ch-name { font-size: 13px; font-weight: 700; margin: 3px 0; }
+  .ch-meta { font-size: 11px; color: var(--muted); }
+
+  .row-item {
+    background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px; padding: 12px; margin-bottom: 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .slider-row { margin: 14px 0; }
+  .slider-label { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  input[type="range"] { width: 100%; accent-color: var(--gold); cursor: pointer; }
+  input[type="text"] {
+    background: rgba(15, 23, 42, 0.95); border: 1px solid var(--border);
+    color: var(--text); border-radius: 10px; padding: 8px 12px; font-size: 13px;
+  }
+  .badge-easy { color: #4ade80; }
+  .badge-med { color: #facc15; }
+  .badge-hard { color: #f87171; }
+  .summary-box {
+    background: rgba(15, 23, 42, 0.9); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px; margin: 12px 0; line-height: 1.65; font-size: 14px;
+  }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<div id="crosshair"></div>
+
+<div id="hud">
+  <div class="hud-group">
+    <div class="hud-pill" id="hudChapter">Bölüm 1 • 09:00</div>
+    <div class="hud-pill" id="hudTimer">⏱ 02:00</div>
+    <div class="hud-pill"><span class="gold-text">🪙</span> <span id="hudCoins">0</span></div>
+  </div>
+  <div class="hud-group">
+    <button class="btn btn-small" id="btnFlash">🔦 Fener (F)</button>
+    <button class="btn btn-small" id="btnNotebook">📓 Defter (J)</button>
+    <button class="btn btn-small btn-gold" id="btnMenu">☰ Menü (ESC)</button>
+  </div>
+</div>
+
+<div id="prompt"></div>
+<div id="toast"></div>
+
+<div id="mobileControls">
+  <div class="dpad">
+    <div></div>
+    <button class="pad-btn" data-key="KeyW">▲</button>
+    <div></div>
+    <button class="pad-btn" data-key="KeyA">◀</button>
+    <button class="pad-btn" data-key="KeyS">▼</button>
+    <button class="pad-btn" data-key="KeyD">▶</button>
+  </div>
+  <div class="mobile-actions">
+    <button class="btn btn-small btn-gold" id="mobInteract">Etkileşim (E)</button>
+    <button class="btn btn-small" id="mobFlash">Fener</button>
+  </div>
+</div>
+
+<!-- Ana Menü / Başlangıç Ekranı -->
+<div class="overlay" id="startOverlay">
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title">KARANLIK DOSYA</div>
+        <div style="font-size:12px; color:var(--muted);">15 Bölümlük 3D Dedektif & Sorgu Dosyası</div>
+      </div>
+      <div class="hud-pill"><span class="gold-text">🪙</span> <span id="startCoins">0</span></div>
+    </div>
+    <p style="font-size:13px; color:var(--muted); line-height:1.6; margin-bottom:14px;">
+      Olay yerlerini gez, kilitli ve menteşeli dolapları aç, delilleri topla, şüphelileri sorgula ve <strong>Çelişkiyi Yakala!</strong> ile vakaları çöz.
+    </p>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:18px;">
+      <button class="btn btn-gold" id="btnPlayNow">Soruşturmaya Başla</button>
+      <button class="btn" id="btnOpenChapters">Bölümler (15)</button>
+      <button class="btn" id="btnOpenMarket">Dedektif Marketi</button>
+      <button class="btn" id="btnOpenSettingsFromStart">Ayarlar</button>
+      <button class="btn btn-small" id="btnMuteToggle">🔊 Ses: Açık</button>
+    </div>
+
+    <div class="row-item" style="flex-wrap:wrap;">
+      <div>
+        <div style="font-size:13px; font-weight:700;" class="gold-text">Yetkili Kodu Girişi</div>
+        <div style="font-size:12px; color:var(--muted);">Tüm 15 bölümü ve bonus bakiyeyi anında açar.</div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <input type="text" id="authCodeInput" placeholder="Kod gir (örn. 191332)" style="width:165px;" />
+        <button class="btn btn-small btn-gold" id="btnApplyAuth">Onayla</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Oyun İçi ESC / Ayarlar / Market / Bölüm Menüsü -->
+<div class="overlay hidden" id="pauseOverlay">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="pauseTitle">Soruşturma Menüsü</div>
+      <button class="btn btn-small" id="btnResume">Devam Et</button>
+    </div>
+    <div class="tabs">
+      <button class="btn btn-small btn-gold" data-tab="settings">Ayarlar</button>
+      <button class="btn btn-small" data-tab="chapters">Bölümler (15)</button>
+      <button class="btn btn-small" data-tab="market">Dedektif Marketi</button>
+      <button class="btn btn-small" data-tab="auth">Yetkili Kodu</button>
+    </div>
+
+    <div id="tab-settings">
+      <div class="slider-row">
+        <div class="slider-label"><span>Görüş Açısı (FOV)</span><span id="fovVal">85°</span></div>
+        <input type="range" id="fovSlider" min="75" max="110" step="1" value="85" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>Bakış Hassasiyeti</span><span id="sensVal">1.0x</span></div>
+        <input type="range" id="sensSlider" min="0.4" max="2.5" step="0.1" value="1.0" />
+      </div>
+      <div class="row-item">
+        <div>
+          <div style="font-size:13px; font-weight:700;">Ses Efektleri (Kısayol: M)</div>
+          <div style="font-size:12px; color:var(--muted);">Adım, dolap, delil, fener ve uyarı sesleri.</div>
+        </div>
+        <button class="btn btn-small" id="pauseMuteBtn">Açık</button>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
+        <button class="btn btn-gold" id="btnSaveAndExit">Kaydet ve Çık</button>
+        <button class="btn btn-danger" id="btnResetProgress">İlerlemeyi Sıfırla</button>
+      </div>
+    </div>
+
+    <div id="tab-chapters" style="display:none;">
+      <div class="grid-chapters" id="chaptersGrid"></div>
+    </div>
+
+    <div id="tab-market" style="display:none;">
+      <div id="marketList"></div>
+    </div>
+
+    <div id="tab-auth" style="display:none;">
+      <p style="font-size:13px; color:var(--muted); margin-bottom:10px;">
+        Yetkili kodunu girerek tüm 15 vakayı ve ekstra dedektif ödülünü aktif edebilirsin.
+      </p>
+      <div style="display:flex; gap:8px;">
+        <input type="text" id="pauseAuthInput" placeholder="Yetkili kodu" />
+        <button class="btn btn-small btn-gold" id="pauseAuthBtn">Aktifleştir</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Defter & Şüpheliler Paneli -->
+<div class="overlay hidden" id="notebookOverlay">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">📓 Vaka Defteri & Sorgu</div>
+      <button class="btn btn-small" id="btnCloseNotebook">Kapat (J)</button>
+    </div>
+    <div id="notebookBody"></div>
+  </div>
+</div>
+
+<!-- Bölüm Sonu Özet Kartı -->
+<div class="overlay hidden" id="summaryOverlay">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="summaryTitle">Vaka Raporu</div>
+      <div class="hud-pill"><span class="gold-text">🪙</span> <span id="summaryTotalCoins">0</span></div>
+    </div>
+    <div class="summary-box" id="summaryDetails"></div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <button class="btn btn-gold" id="btnNextChapter">Sonraki Bölüm</button>
+      <button class="btn" id="btnRetryChapter">Tekrar Dene</button>
+      <button class="btn" id="btnSummaryToMenu">Ana Menü</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const STORAGE_KEY = "karanlik_dosya_save_v1";
+
+  const CHAPTERS = [
+    { id: 1, title: "Boş Ofis", timeOfDay: "09:00 • Gündüz", light: 0.92, dark: false, weather: "dust", duration: 120,
+      clue: "Yırtık Kasa Notu", keyLabel: "Çekmece Anahtarı",
+      suspect: "Kenan Bey", statement: "Sabah dokuzda ofise hiç uğramadım, anahtarım evdeydi.", contradiction: "Not saat 09:15'te kasadan alınmış!" },
+    { id: 2, title: "Yağmurlu Arşiv", timeOfDay: "16:30 • İkindi", light: 0.72, dark: false, weather: "rain", duration: 120,
+      clue: "Islak Dosya Mührü", keyLabel: "Arşiv Anahtarı",
+      suspect: "Selin Hanım", statement: "Arşiv odasının penceresi bütün gün kapalıydı.", contradiction: "Mühürdeki yağmur damlaları pencerenin açık olduğunu gösteriyor!" },
+    { id: 3, title: "Liman Deposu", timeOfDay: "22:15 • Gece", light: 0.12, dark: true, weather: "rain", duration: 130,
+      clue: "Kayıp Kargo Fişi", keyLabel: "Depo Anahtarı",
+      suspect: "Tarik Usta", statement: "Gece vardiyasında vinç hiç çalıştırılmadı.", contradiction: "Fiş gece 22:10'da yükleme yapıldığını kanıtlıyor!" },
+    { id: 4, title: "Saat Kulesi", timeOfDay: "18:45 • Gün Batımı", light: 0.58, dark: false, weather: "dust", duration: 120,
+      clue: "Durmuş Sarkaç Pimi", keyLabel: "Kule Anahtarı",
+      suspect: "Mert Saatçi", statement: "Kule saati haftalardır kendi kendine bozuk.", contradiction: "Pim kasıtlı olarak yerinden çıkarılmış!" },
+    { id: 5, title: "Eski Kütüphane", timeOfDay: "23:40 • Gece", light: 0.10, dark: true, weather: "dust", duration: 135,
+      clue: "Kesik Sayfa", keyLabel: "Kütüphane Anahtarı",
+      suspect: "Doğan Hoca", statement: "Nadir kitaplar bölümüne kimse girmedi.", contradiction: "Sayfa son akşam bu bölümdeki masadan alınmış!" },
+    { id: 6, title: "Yeraltı Sığınağı", timeOfDay: "01:20 • Yeraltı", light: 0.08, dark: true, weather: "spark", duration: 140,
+      clue: "Şifreli Enerji Kartı", keyLabel: "Sığınak Anahtarı",
+      suspect: "Arda Mühendis", statement: "Jeneratör odası dün akşamdan beri kilitli.", contradiction: "Kart kapıdan 01:12'de okutulmuş!" },
+    { id: 7, title: "Kışlık Kulübe", timeOfDay: "07:45 • Sabah", light: 0.82, dark: false, weather: "snow", duration: 125,
+      clue: "Çamurlu Bot İzi", keyLabel: "Kulübe Anahtarı",
+      suspect: "Ebru Hanım", statement: "Kar yağdığından beri dışarı adım atmadım.", contradiction: "İzdeki çamur kar yağışından önceki patikaya ait!" },
+    { id: 8, title: "Terk Edilmiş Garaj", timeOfDay: "21:00 • Gece", light: 0.14, dark: true, weather: "spark", duration: 135,
+      clue: "Sökülmüş Plaka", keyLabel: "Garaj Anahtarı",
+      suspect: "Kaan", statement: "O araç buraya hiç getirilmedi.", contradiction: "Plaka vidaları garajdaki takım tezgahında bulundu!" },
+    { id: 9, title: "Müze Deposu", timeOfDay: "12:10 • Öğle", light: 0.95, dark: false, weather: "dust", duration: 120,
+      clue: "Sahte Tablo Sertifikası", keyLabel: "Kasa Anahtarı",
+      suspect: "Vural Bey", statement: "Sergi parçalarının tamamı orijinaldir.", contradiction: "Sertifika numarası envanter kaydıyla uyuşmuyor!" },
+    { id: 10, title: "Tünel Girişi", timeOfDay: "02:30 • Gece", light: 0.07, dark: true, weather: "rain", duration: 145,
+      clue: "Kırık El Feneri Lens", keyLabel: "Tünel Anahtarı",
+      suspect: "Bora", statement: "Tünele tek başıma ve ışıksız girdim.", contradiction: "Lens bu tüneldeki ray kenarında kırılmış!" },
+    { id: 11, title: "Mahzen Mahzeni", timeOfDay: "00:50 • Yeraltı", light: 0.06, dark: true, weather: "spark", duration: 150,
+      clue: "Gizli Oda Planı", keyLabel: "Mahzen Anahtarı",
+      suspect: "Nazlı Hanım", statement: "Binada bodrumun altında başka bir yer yok.", contradiction: "Plan mahzen duvarındaki gizli geçidi gösteriyor!" },
+    { id: 12, title: "Sisli İskele", timeOfDay: "06:20 • Şafak", light: 0.65, dark: false, weather: "rain", duration: 135,
+      clue: "Kesik Halat Parçası", keyLabel: "İskele Anahtarı",
+      suspect: "Cemil Kaptan", statement: "Tekne rüzgâr yüzünden kendiliğinden sürüklendi.", contradiction: "Halat bıçakla kesilmiş, rüzgârla kopmamış!" },
+    { id: 13, title: "Buzlu Gözlemevi", timeOfDay: "23:10 • Gece", light: 0.11, dark: true, weather: "snow", duration: 145,
+      clue: "Silinmiş Log Kaydı", keyLabel: "Kubbe Anahtarı",
+      suspect: "Dr. Kerem", statement: "Dün gece teleskop verileri hiç değiştirilmedi.", contradiction: "Log kaydı tam gece yarısı manuel silinmiş!" },
+    { id: 14, title: "Derin Galeri", timeOfDay: "03:00 • Yeraltı", light: 0.05, dark: true, weather: "spark", duration: 150,
+      clue: "İki Yönlü Telgraf Notu", keyLabel: "Galeri Anahtarı",
+      suspect: "Yavuz", statement: "Dışarıyla hiçbir haberleşme yapmadım.", contradiction: "Not mesajın galeriden gönderildiğini gösteriyor!" },
+    { id: 15, title: "Son Dosya Odası", timeOfDay: "17:50 • Akşamüstü", light: 0.52, dark: false, weather: "dust", duration: 160,
+      clue: "İmzalı Devir Belgesi", keyLabel: "Başkanlık Anahtarı",
+      suspect: "Sami Müdür", statement: "Dosyayı devretmekten hiç haberim yoktu.", contradiction: "Belgedeki imza doğrudan müdürün kaleminden çıkmış!" }
+  ];
+
+  const MARKET_ITEMS = [
+    { id: "flashlight", name: "Gelişmiş El Feneri & UV", desc: "Fener menzilini ve karanlıktaki aydınlatma gücünü artırır.", cost: 60, maxLv: 3 },
+    { id: "lockpick", name: "Maymuncuk Seti", desc: "Anahtar aramadan kilitli dolapları açmanı sağlar.", cost: 80, maxLv: 1 },
+    { id: "timeboost", name: "Soruşturma Refleksi", desc: "Bölüm süresine +25 saniye ekler.", cost: 70, maxLv: 2 }
+  ];
+
+  const defaultState = () => ({
+    coins: 120,
+    unlockedChapter: 1,
+    authorized: false,
+    fov: 85,
+    sensitivity: 1.0,
+    muted: false,
+    upgrades: { flashlight: 0, lockpick: 0, timeboost: 0 },
+    completedChapters: {}
+  });
+
+  let state = loadState();
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaultState();
+      const parsed = JSON.parse(raw);
+      return {
+        ...defaultState(),
+        ...parsed,
+        upgrades: { ...defaultState().upgrades, ...(parsed.upgrades || {}) }
+      };
+    } catch {
+      return defaultState();
+    }
+  }
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {}
+  }
+
+  // Web Audio Ses Motoru
+  let audioCtx = null;
+  function playTone(freq, dur = 0.09, type = "sine", gainVal = 0.08) {
+    if (state.muted) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + dur);
+    } catch {}
+  }
+  const sfx = {
+    step: () => playTone(125 + Math.random() * 25, 0.05, "triangle", 0.045),
+    click: () => playTone(520, 0.04, "square", 0.03),
+    cabinet: () => playTone(210, 0.14, "sawtooth", 0.05),
+    unlock: () => { playTone(440, 0.08, "triangle", 0.07); setTimeout(() => playTone(660, 0.11, "triangle", 0.07), 80); },
+    clue: () => { playTone(587, 0.08, "sine", 0.08); setTimeout(() => playTone(880, 0.14, "sine", 0.08), 85); },
+    wrong: () => playTone(160, 0.22, "sawtooth", 0.07),
+    win: () => { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => playTone(f, 0.14, "triangle", 0.08), i * 90)); }
+  };
+
+  // DOM Referansları
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+  const hudChapter = document.getElementById("hudChapter");
+  const hudTimer = document.getElementById("hudTimer");
+  const hudCoins = document.getElementById("hudCoins");
+  const promptEl = document.getElementById("prompt");
+  const toastEl = document.getElementById("toast");
+  const startOverlay = document.getElementById("startOverlay");
+  const pauseOverlay = document.getElementById("pauseOverlay");
+  const notebookOverlay = document.getElementById("notebookOverlay");
+  const summaryOverlay = document.getElementById("summaryOverlay");
+
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2400);
+  }
+
+  // Oyun Dünya Durumu
+  let currentChapter = CHAPTERS[0];
+  let mode = "menu"; // "menu" | "playing" | "paused" | "notebook" | "summary"
+  let timeLeft = 120;
+  let elapsed = 0;
+  let stepAccumulator = 0;
+
+  const player = { x: 0, z: 4.2, yaw: 0, pitch: 0 };
+  let flashlightOn = true;
+  let hasKey = false;
+  let hasClue = false;
+  let questioned = false;
+  let wrongAttempts = 0;
+  let cabinetOpen = false;
+  let cabinetAngle = 0;
+  let cabinetLocked = true;
+
+  // Dünya objeleri (yerel oda koordinatları: x in [-5, 5], z in [-5, 5])
+  const keyPos = { x: -3.2, y: 0.4, z: 2.2, collected: false };
+  const cabinetPos = { x: 2.6, y: 0, z: -2.6, w: 1.5, h: 2.1, d: 1.1 };
+  const cluePos = { x: 2.6, y: 1.05, z: -2.4, collected: false };
+  const suspectPos = { x: 0, y: 0, z: -3.5 };
+
+  // Ortam parçacıkları
+  const particles = Array.from({ length: 55 }, () => ({
+    x: (Math.random() - 0.5) * 10,
+    y: Math.random() * 3.4,
+    z: (Math.random() - 0.5) * 10,
+    vy: 0.8 + Math.random() * 1.4
+  }));
+
+  // Girdi Durumu
+  const keys = {};
+  let dragging = false;
+  let lastPointerX = 0;
+  let lastPointerY = 0;
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  function formatTime(sec) {
+    const s = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+  }
+
+  function updateHUD() {
+    hudChapter.textContent = `Bölüm ${currentChapter.id} • ${currentChapter.title} (${currentChapter.timeOfDay.split("•")[0].trim()})`;
+    hudTimer.textContent = `⏱ ${formatTime(timeLeft)}`;
+    hudTimer.style.color = timeLeft <= 20 ? "#f87171" : "#f3f4f6";
+    hudCoins.textContent = state.coins;
+    document.getElementById("startCoins").textContent = state.coins;
+    document.getElementById("btnFlash").textContent = flashlightOn ? "🔦 Fener: Açık (F)" : "🔦 Fener: Kapalı (F)";
+    const muteLabel = state.muted ? "🔇 Ses: Kapalı" : "🔊 Ses: Açık";
+    document.getElementById("btnMuteToggle").textContent = muteLabel;
+    document.getElementById("pauseMuteBtn").textContent = state.muted ? "Kapalı (M)" : "Açık (M)";
+  }
+
+  function startChapter(chId) {
+    const ch = CHAPTERS.find(c => c.id === chId) || CHAPTERS[0];
+    if (ch.id > state.unlockedChapter && !state.authorized) {
+      showToast("Bu bölüm henüz açık değil!");
+      return;
+    }
+    currentChapter = ch;
+    timeLeft = ch.duration + (state.upgrades.timeboost || 0) * 25;
+    elapsed = 0;
+    player.x = 0;
+    player.z = 4.0;
+    player.yaw = 0;
+    player.pitch = 0;
+    flashlightOn = ch.dark ? true : false;
+    hasKey = false;
+    hasClue = false;
+    questioned = false;
+    wrongAttempts = 0;
+    cabinetOpen = false;
+    cabinetAngle = 0;
+    cabinetLocked = true;
+    keyPos.collected = false;
+    cluePos.collected = false;
+
+    startOverlay.classList.add("hidden");
+    pauseOverlay.classList.add("hidden");
+    notebookOverlay.classList.add("hidden");
+    summaryOverlay.classList.add("hidden");
+    mode = "playing";
+    updateHUD();
+    showToast(`Bölüm ${ch.id}: ${ch.title} — ${ch.timeOfDay}`);
+  }
+
+  function setMode(newMode) {
+    mode = newMode;
+    startOverlay.classList.toggle("hidden", mode !== "menu");
+    pauseOverlay.classList.toggle("hidden", mode !== "paused");
+    notebookOverlay.classList.toggle("hidden", mode !== "notebook");
+    summaryOverlay.classList.toggle("hidden", mode !== "summary");
+    if (mode === "notebook") renderNotebook();
+    if (mode === "paused") {
+      renderChaptersGrid();
+      renderMarket();
+      syncSettingsInputs();
+    }
+    updateHUD();
+  }
+
+  function syncSettingsInputs() {
+    document.getElementById("fovSlider").value = state.fov;
+    document.getElementById("fovVal").textContent = `${state.fov}°`;
+    document.getElementById("sensSlider").value = state.sensitivity.toFixed(1);
+    document.getElementById("sensVal").textContent = `${state.sensitivity.toFixed(1)}x`;
+  }
+
+  function openPauseTab(tabName) {
+    ["settings", "chapters", "market", "auth"].forEach(t => {
+      document.getElementById(`tab-${t}`).style.display = t === tabName ? "block" : "none";
+    });
+    document.querySelectorAll("#pauseOverlay .tabs .btn").forEach(btn => {
+      btn.classList.toggle("btn-gold", btn.dataset.tab === tabName);
+    });
+  }
+
+  function renderChaptersGrid() {
+    const grid = document.getElementById("chaptersGrid");
+    grid.innerHTML = "";
+    CHAPTERS.forEach(ch => {
+      const unlocked = state.authorized || ch.id <= state.unlockedChapter;
+      const diffClass = ch.id <= 5 ? "badge-easy" : ch.id <= 10 ? "badge-med" : "badge-hard";
+      const diffText = ch.id <= 5 ? "Kolay" : ch.id <= 10 ? "Orta" : "Zor";
+      const card = document.createElement("div");
+      card.className = `ch-card ${unlocked ? "" : "locked"}`;
+      card.innerHTML = `
+        <div class="ch-num">BÖLÜM ${ch.id} • <span class="${diffClass}">${diffText}</span></div>
+        <div class="ch-name">${ch.title}</div>
+        <div class="ch-meta">${unlocked ? ch.timeOfDay : "🔒 Kilitli"}</div>
+      `;
+      if (unlocked) {
+        card.onclick = () => startChapter(ch.id);
+      }
+      grid.appendChild(card);
+    });
+  }
+
+  function renderMarket() {
+    const list = document.getElementById("marketList");
+    list.innerHTML = "";
+    MARKET_ITEMS.forEach(item => {
+      const lv = state.upgrades[item.id] || 0;
+      const maxed = lv >= item.maxLv;
+      const row = document.createElement("div");
+      row.className = "row-item";
+      row.innerHTML = `
+        <div>
+          <div style="font-size:13px; font-weight:700;">${item.name} <span class="gold-text">(Seviye ${lv}/${item.maxLv})</span></div>
+          <div style="font-size:12px; color:var(--muted);">${item.desc}</div>
+        </div>
+        <button class="btn btn-small ${maxed ? "" : "btn-gold"}" ${maxed ? "disabled" : ""}>
+          ${maxed ? "Tamamlandı" : `🪙 ${item.cost}`}
+        </button>
+      `;
+      const btn = row.querySelector("button");
+      if (!maxed) {
+        btn.onclick = () => {
+          if (state.coins < item.cost) {
+            sfx.wrong();
+            showToast("Yeterli Coin yok!");
+            return;
+          }
+          state.coins -= item.cost;
+          state.upgrades[item.id] = lv + 1;
+          saveState();
+          sfx.unlock();
+          updateHUD();
+          renderMarket();
+          showToast(`${item.name} yükseltildi!`);
+        };
+      }
+      list.appendChild(row);
+    });
+  }
+
+  function renderNotebook() {
+    const body = document.getElementById("notebookBody");
+    body.innerHTML = `
+      <div class="summary-box">
+        <div><strong>Vaka:</strong> Bölüm ${currentChapter.id} — ${currentChapter.title} (${currentChapter.timeOfDay})</div>
+        <div><strong>Anahtar (${currentChapter.keyLabel}):</strong> ${hasKey ? "✅ Alındı" : "❌ Henüz bulunmadı"}</div>
+        <div><strong>Maymuncuk Seti:</strong> ${state.upgrades.lockpick > 0 ? "✅ Var" : "—"}</div>
+        <div><strong>Kritik Delil (${currentChapter.clue}):</strong> ${hasClue ? "✅ Toplandı" : "❌ Dolapta / Bulunmadı"}</div>
+      </div>
+      <div class="row-item" style="flex-direction:column; align-items:flex-start;">
+        <div style="font-size:14px; font-weight:800;" class="gold-text">Şüpheli: ${currentChapter.suspect}</div>
+        <div style="font-size:13px; margin:6px 0;">“${currentChapter.statement}”</div>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:10px;">
+          İpucu: Önce <strong>${currentChapter.clue}</strong> delilini bul, ardından şüphelinin yalanındaki çelişkiyi yakala.
+        </div>
+        <button class="btn btn-gold" id="btnCatchContradiction">⚡ Çelişkiyi Yakala!</button>
+      </div>
+    `;
+    document.getElementById("btnCatchContradiction").onclick = () => {
+      if (!hasClue) {
+        sfx.wrong();
+        showToast(`Önce "${currentChapter.clue}" delilini bulmalısın!`);
+        return;
+      }
+      finishChapter(true);
+    };
+  }
+
+  function finishChapter(solved) {
+    let earned = 0;
+    let timeBonus = 0;
+    let cleanBonus = 0;
+    if (solved) {
+      earned = 50 + currentChapter.id * 10;
+      timeBonus = Math.round(timeLeft * 0.5);
+      cleanBonus = wrongAttempts === 0 ? 25 : 0;
+      const totalGain = earned + timeBonus + cleanBonus;
+      state.coins += totalGain;
+      state.completedChapters[currentChapter.id] = true;
+      if (currentChapter.id >= state.unlockedChapter && currentChapter.id < CHAPTERS.length) {
+        state.unlockedChapter = currentChapter.id + 1;
+      }
+      saveState();
+      sfx.win();
+      document.getElementById("summaryTitle").textContent = `✅ Vaka Çözüldü — Bölüm ${currentChapter.id}`;
+      document.getElementById("summaryDetails").innerHTML = `
+        <div><strong>Şüpheli:</strong> ${currentChapter.suspect}</div>
+        <div><strong>Yakalanan Çelişki:</strong> ${currentChapter.contradiction}</div>
+        <div><strong>Harcanan Süre:</strong> ${formatTime(elapsed)}</div>
+        <div><strong>Temel Ödül:</strong> +${earned} Coin</div>
+        <div><strong>Kalan Süre Bonusu:</strong> +${timeBonus} Coin</div>
+        <div><strong>Hatassız Çözüm Bonusu:</strong> +${cleanBonus} Coin</div>
+        <div style="margin-top:6px; font-size:15px;" class="gold-text"><strong>Toplam Kazanılan: +${totalGain} Coin</strong></div>
+      `;
+    } else {
+      sfx.wrong();
+      document.getElementById("summaryTitle").textContent = `⏰ Süre Doldu — Bölüm ${currentChapter.id}`;
+      document.getElementById("summaryDetails").innerHTML = `
+        <div>Süre tamamlandı ama delil ve çelişki zinciri tamamlanamadı.</div>
+        <div><strong>Kazanılan Coin:</strong> +0 Coin</div>
+      `;
+    }
+    document.getElementById("summaryTotalCoins").textContent = state.coins;
+    document.getElementById("btnNextChapter").style.display =
+      solved && currentChapter.id < CHAPTERS.length ? "inline-flex" : "none";
+    setMode("summary");
+  }
+
+  function applyAuthCode(rawCode) {
+    const code = (rawCode || "").trim();
+    if (code === "191332") {
+      state.authorized = true;
+      state.unlockedChapter = CHAPTERS.length;
+      state.coins += 250;
+      saveState();
+      sfx.unlock();
+      updateHUD();
+      renderChaptersGrid();
+      showToast("Yetkili Kodu onaylandı! Tüm 15 bölüm ve +250 Coin açıldı.");
+    } else {
+      sfx.wrong();
+      showToast("Geçersiz yetkili kodu.");
+    }
+  }
+
+  // Etkileşim Mantığı
+  function dist2D(ax, az, bx, bz) {
+    return Math.hypot(ax - bx, az - bz);
+  }
+
+  function getNearestInteractable() {
+    if (!keyPos.collected && dist2D(player.x, player.z, keyPos.x, keyPos.z) < 2.2) {
+      return { type: "key", label: `[E] ${currentChapter.keyLabel} Al` };
+    }
+    if (!cluePos.collected && cabinetOpen && dist2D(player.x, player.z, cluePos.x, cluePos.z) < 2.4) {
+      return { type: "clue", label: `[E] "${currentChapter.clue}" Delilini Topla` };
+    }
+    if (dist2D(player.x, player.z, cabinetPos.x, cabinetPos.z) < 2.5) {
+      if (!cabinetOpen) {
+        if (cabinetLocked) {
+          if (hasKey || (state.upgrades.lockpick || 0) > 0) {
+            return { type: "unlock", label: "[E] Kilitli Dolabı Aç" };
+          }
+          return { type: "locked", label: `🔒 Kilitli Dolap (${currentChapter.keyLabel} veya Maymuncuk gerekli)` };
+        }
+        return { type: "openCab", label: "[E] Dolap Kapağını Aç" };
+      }
+      return { type: "closeCab", label: "[E] Dolap Kapağını Kapat" };
+    }
+    if (dist2D(player.x, player.z, suspectPos.x, suspectPos.z) < 2.6) {
+      return { type: "suspect", label: `[E] ${currentChapter.suspect} ile Sorgu / Defter (J)` };
+    }
+    return null;
+  }
+
+  function triggerInteract() {
+    if (mode !== "playing") return;
+    const target = getNearestInteractable();
+    if (!target) {
+      showToast("Yakında etkileşime girilecek bir nesne yok.");
+      return;
+    }
+    if (target.type === "key") {
+      keyPos.collected = true;
+      hasKey = true;
+      sfx.clue();
+      showToast(`${currentChapter.keyLabel} alındı!`);
+    } else if (target.type === "locked") {
+      sfx.wrong();
+      showToast(`Dolap kilitli! ${currentChapter.keyLabel} bul veya Market'ten Maymuncuk Seti al.`);
+    } else if (target.type === "unlock") {
+      cabinetLocked = false;
+      cabinetOpen = true;
+      sfx.unlock();
+      showToast("Kilit açıldı! İçerideki delili kontrol et.");
+    } else if (target.type === "openCab") {
+      cabinetOpen = true;
+      sfx.cabinet();
+    } else if (target.type === "closeCab") {
+      cabinetOpen = false;
+      sfx.cabinet();
+    } else if (target.type === "clue") {
+      cluePos.collected = true;
+      hasClue = true;
+      sfx.clue();
+      showToast(`Delil toplandı: ${currentChapter.clue}! Şimdi Defter (J) üzerinden çelişkiyi yakala.`);
+    } else if (target.type === "suspect") {
+      questioned = true;
+      sfx.click();
+      setMode("notebook");
+    }
+  }
+
+  // Yazılım 3D Render Motoru
+  function projectPoint(px, py, pz, w, h, fovDeg) {
+    const dx = px - player.x;
+    const dy = py - 1.55;
+    const dz = pz - player.z;
+
+    const cosY = Math.cos(-player.yaw);
+    const sinY = Math.sin(-player.yaw);
+    const rx = dx * cosY - dz * sinY;
+    const rz = dx * sinY + dz * cosY;
+
+    const cosP = Math.cos(-player.pitch);
+    const sinP = Math.sin(-player.pitch);
+    const ry = dy * cosP - rz * sinP;
+    const finalZ = dy * sinP + rz * cosP;
+
+    if (finalZ <= 0.12) return null;
+    const f = (h * 0.5) / Math.tan((fovDeg * Math.PI) / 360);
+    return {
+      x: w * 0.5 + (rx / finalZ) * f,
+      y: h * 0.5 - (ry / finalZ) * f,
+      z: finalZ,
+      scale: f / finalZ
+    };
+  }
+
+  function flashlightFactor(wx, wy, wz) {
+    if (!flashlightOn) return 0;
+    const lv = state.upgrades.flashlight || 0;
+    const maxReach = 10.5 + lv * 2.5;
+    const vx = wx - player.x;
+    const vy = wy - 1.55;
+    const vz = wz - player.z;
+    const d = Math.hypot(vx, vy, vz);
+    if (d > maxReach || d < 0.05) return 0;
+
+    const fx = Math.sin(player.yaw) * Math.cos(player.pitch);
+    const fy = -Math.sin(player.pitch);
+    const fz = -Math.cos(player.yaw) * Math.cos(player.pitch);
+
+    const dot = (vx * fx + vy * fy + vz * fz) / d;
+    const coneCos = 0.72 - lv * 0.04;
+    if (dot < coneCos) return 0;
+    const angular = Math.min(1, (dot - coneCos) / (1 - coneCos));
+    const distAtten = Math.max(0, 1 - d / maxReach);
+    return angular * distAtten * (1.15 + lv * 0.25);
+  }
+
+  function drawBox3D(cx, cy, cz, sx, sy, sz, baseColor, highlight = 0) {
+    const w = canvas.width;
+    const h = canvas.height;
+    const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
+    const corners = [
+      [cx - hx, cy - hy, cz - hz], [cx + hx, cy - hy, cz - hz],
+      [cx + hx, cy + hy, cz - hz], [cx - hx, cy + hy, cz - hz],
+      [cx - hx, cy - hy, cz + hz], [cx + hx, cy - hy, cz + hz],
+      [cx + hx, cy + hy, cz + hz], [cx - hx, cy + hy, cz + hz]
+    ];
+    const pts = corners.map(c => projectPoint(c[0], c[1], c[2], w, h, state.fov));
+    if (pts.some(p => !p)) return;
+
+    const faces = [
+      [0, 1, 2, 3],
+      [4, 5, 6, 7],
+      [0, 1, 5, 4],
+      [2, 3, 7, 6],
+      [0, 3, 7, 4],
+      [1, 2, 6, 5]
+    ];
+    const avgZ = faces.map((f, idx) => ({
+      idx,
+      z: (pts[f[0]].z + pts[f[1]].z + pts[f[2]].z + pts[f[3]].z) * 0.25
+    })).sort((a, b) => b.z - a.z);
+
+    const lightBoost = Math.min(1.6, currentChapter.light + highlight * 0.95);
+    ctx.save();
+    for (const item of avgZ) {
+      const f = faces[item.idx];
+      ctx.beginPath();
+      ctx.moveTo(pts[f[0]].x, pts[f[0]].y);
+      for (let i = 1; i < f.length; i++) ctx.lineTo(pts[f[i]].x, pts[f[i]].y);
+      ctx.closePath();
+      ctx.globalAlpha = Math.max(0.08, Math.min(0.98, 0.22 + lightBoost * 0.65));
+      ctx.fillStyle = baseColor;
+      ctx.fill();
+      ctx.globalAlpha = Math.max(0.15, Math.min(0.9, 0.25 + lightBoost * 0.55));
+      ctx.strokeStyle = highlight > 0.2 ? "#facc15" : "rgba(255,255,255,0.22)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function renderScene() {
+    const w = canvas.width;
+    const h = canvas.height;
+
+    // Gökyüzü / Oda Zemin & Tavan Gradyanı
+    const amb = currentChapter.light;
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+    if (currentChapter.dark) {
+      skyGrad.addColorStop(0, `rgb(${Math.round(8 + amb * 80)}, ${Math.round(11 + amb * 95)}, ${Math.round(22 + amb * 120)})`);
+      skyGrad.addColorStop(0.5, "#060811");
+      skyGrad.addColorStop(1, `rgb(${Math.round(14 + amb * 70)}, ${Math.round(18 + amb * 80)}, ${Math.round(28 + amb * 90)})`);
+    } else {
+      skyGrad.addColorStop(0, `rgb(${Math.round(45 + amb * 110)}, ${Math.round(70 + amb * 115)}, ${Math.round(115 + amb * 110)})`);
+      skyGrad.addColorStop(0.5, `rgb(${Math.round(30 + amb * 70)}, ${Math.round(36 + amb * 70)}, ${Math.round(48 + amb * 70)})`);
+      skyGrad.addColorStop(1, `rgb(${Math.round(24 + amb * 55)}, ${Math.round(28 + amb * 55)}, ${Math.round(36 + amb * 55)})`);
+    }
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Perspektif Zemin Izgarası
+    ctx.save();
+    for (let i = -5; i <= 5; i++) {
+      const p1 = projectPoint(i, 0, -5, w, h, state.fov);
+      const p2 = projectPoint(i, 0, 5, w, h, state.fov);
+      if (p1 && p2) {
+        const fl = flashlightFactor(i, 0.2, (player.z - 2));
+        ctx.strokeStyle = fl > 0.1 ? `rgba(250, 204, 21, ${Math.min(0.65, fl * 0.6)})` : `rgba(148, 163, 184, ${0.08 + amb * 0.16})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      }
+      const p3 = projectPoint(-5, 0, i, w, h, state.fov);
+      const p4 = projectPoint(5, 0, i, w, h, state.fov);
+      if (p3 && p4) {
+        ctx.strokeStyle = `rgba(148, 163, 184, ${0.08 + amb * 0.16})`;
+        ctx.beginPath(); ctx.moveTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y); ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    // Anahtar
+    if (!keyPos.collected) {
+      const fl = flashlightFactor(keyPos.x, keyPos.y, keyPos.z);
+      drawBox3D(keyPos.x, keyPos.y, keyPos.z, 0.28, 0.16, 0.28, "#fbbf24", fl + 0.25);
+    }
+
+    // Dolap (Kilitli / Açık)
+    const cabFl = flashlightFactor(cabinetPos.x, 1.1, cabinetPos.z);
+    drawBox3D(cabinetPos.x, 1.05, cabinetPos.z, cabinetPos.w, cabinetPos.h, cabinetPos.d,
+      cabinetLocked ? "#7c2d12" : "#334155", cabFl);
+
+    if (cabinetOpen) {
+      cabinetAngle = Math.min(1.25, cabinetAngle + 0.12);
+    } else {
+      cabinetAngle = Math.max(0, cabinetAngle - 0.12);
+    }
+    const doorOffsetX = Math.sin(cabinetAngle) * 0.7;
+    const doorOffsetZ = Math.cos(cabinetAngle) * 0.15;
+    drawBox3D(cabinetPos.x - doorOffsetX, 1.05, cabinetPos.z + 0.56 + doorOffsetZ,
+      cabinetPos.w * 0.9, cabinetPos.h * 0.9, 0.08, "#475569", cabFl);
+
+    // Delil
+    if (!cluePos.collected) {
+      const clueFl = flashlightFactor(cluePos.x, cluePos.y, cluePos.z);
+      drawBox3D(cluePos.x, cluePos.y, cluePos.z, 0.26, 0.26, 0.26, "#38bdf8", clueFl + 0.35);
+    }
+
+    // Şüpheli Figürü
+    const susFl = flashlightFactor(suspectPos.x, 1.1, suspectPos.z);
+    drawBox3D(suspectPos.x, 0.9, suspectPos.z, 0.68, 1.8, 0.45, "#d4af37", susFl + 0.15);
+    const susLabel = projectPoint(suspectPos.x, 2.05, suspectPos.z, w, h, state.fov);
+    if (susLabel && (amb > 0.25 || susFl > 0.08)) {
+      ctx.font = "bold 13px system-ui";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fde68a";
+      ctx.fillText(currentChapter.suspect, susLabel.x, susLabel.y);
+    }
+
+    // Fener Hüzmesi Efekti
+    if (flashlightOn && currentChapter.dark) {
+      const lv = state.upgrades.flashlight || 0;
+      const rad = Math.min(w, h) * (0.28 + lv * 0.05);
+      const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 10, w * 0.5, h * 0.5, rad);
+      grad.addColorStop(0, `rgba(254, 240, 138, ${0.14 + lv * 0.04})`);
+      grad.addColorStop(1, "rgba(254, 240, 138, 0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Ortam Parçacıkları
+    ctx.save();
+    for (const p of particles) {
+      const pr = projectPoint(p.x, p.y, p.z, w, h, state.fov);
+      if (!pr) continue;
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y, Math.max(1, 2.5 * pr.scale * 0.25), 0, Math.PI * 2);
+      if (currentChapter.weather === "snow") {
+        ctx.fillStyle = "rgba(255,255,255,0.65)";
+      } else if (currentChapter.weather === "rain") {
+        ctx.fillStyle = "rgba(125,211,252,0.45)";
+      } else if (currentChapter.weather === "spark") {
+        ctx.fillStyle = "rgba(251,146,60,0.5)";
+      } else {
+        ctx.fillStyle = "rgba(253,230,138,0.28)";
+      }
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  let lastFrame = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+
+    // Parçacık güncelleme
+    for (const p of particles) {
+      p.y -= p.vy * dt;
+      if (p.y < 0.05) p.y = 3.3;
+    }
+
+    if (mode === "playing") {
+      timeLeft -= dt;
+      elapsed += dt;
+      if (timeLeft <= 0) {
+        timeLeft = 0;
+        finishChapter(false);
+      }
+
+      const speed = 3.6;
+      let moveForward = 0;
+      let moveRight = 0;
+      if (keys["KeyW"] || keys["ArrowUp"]) moveForward += 1;
+      if (keys["KeyS"] || keys["ArrowDown"]) moveForward -= 1;
+      if (keys["KeyD"] || keys["ArrowRight"]) moveRight += 1;
+      if (keys["KeyA"] || keys["ArrowLeft"]) moveRight -= 1;
+
+      if (moveForward !== 0 || moveRight !== 0) {
+        const len = Math.hypot(moveForward, moveRight);
+        moveForward /= len;
+        moveRight /= len;
+        const sinY = Math.sin(player.yaw);
+        const cosY = Math.cos(player.yaw);
+        const nx = player.x + (sinY * moveForward + cosY * moveRight) * speed * dt;
+        const nz = player.z + (-cosY * moveForward + sinY * moveRight) * speed * dt;
+        player.x = Math.max(-4.3, Math.min(4.3, nx));
+        player.z = Math.max(-4.3, Math.min(4.3, nz));
+
+        stepAccumulator += dt;
+        if (stepAccumulator > 0.42) {
+          stepAccumulator = 0;
+          sfx.step();
+        }
+      }
+
+      const target = getNearestInteractable();
+      if (target) {
+        promptEl.textContent = target.label;
+        promptEl.style.display = "block";
+      } else {
+        promptEl.style.display = "none";
+      }
+      updateHUD();
+    } else {
+      promptEl.style.display = "none";
+    }
+
+    renderScene();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // Kontroller & Olay Dinleyicileri
+  window.addEventListener("keydown", e => {
+    keys[e.code] = true;
+    if (e.code === "Escape") {
+      if (mode === "playing") {
+        setMode("paused");
+        openPauseTab("settings");
+      } else if (mode === "paused") {
+        setMode("playing");
+      } else if (mode === "notebook") {
+        setMode("playing");
+      }
+    } else if (e.code === "KeyF" && mode === "playing") {
+      flashlightOn = !flashlightOn;
+      sfx.click();
+      updateHUD();
+    } else if ((e.code === "KeyJ" || e.code === "Tab") && (mode === "playing" || mode === "notebook")) {
+      e.preventDefault();
+      sfx.click();
+      setMode(mode === "notebook" ? "playing" : "notebook");
+    } else if (e.code === "KeyE" && mode === "playing") {
+      triggerInteract();
+    } else if (e.code === "KeyM") {
+      state.muted = !state.muted;
+      saveState();
+      updateHUD();
+      showToast(state.muted ? "Ses kapatıldı." : "Ses açıldı.");
+    }
+  });
+
+  window.addEventListener("keyup", e => {
+    keys[e.code] = false;
+  });
+
+  canvas.addEventListener("pointerdown", e => {
+    if (mode !== "playing") return;
+    dragging = true;
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
+  });
+
+  window.addEventListener("pointermove", e => {
+    if (!dragging || mode !== "playing") return;
+    const dx = e.clientX - lastPointerX;
+    const dy = e.clientY - lastPointerY;
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
+    player.yaw += dx * 0.0055 * state.sensitivity;
+    player.pitch = Math.max(-0.55, Math.min(0.55, player.pitch + dy * 0.0045 * state.sensitivity));
+  });
+
+  window.addEventListener("pointerup", () => {
+    dragging = false;
+  });
+
+  // Mobil D-Pad
+  document.querySelectorAll(".pad-btn[data-key]").forEach(btn => {
+    const code = btn.dataset.key;
+    btn.addEventListener("pointerdown", e => { e.preventDefault(); keys[code] = true; });
+    btn.addEventListener("pointerup", e => { e.preventDefault(); keys[code] = false; });
+    btn.addEventListener("pointercancel", () => { keys[code] = false; });
+    btn.addEventListener("pointerleave", () => { keys[code] = false; });
+  });
+  document.getElementById("mobInteract").onclick = triggerInteract;
+  document.getElementById("mobFlash").onclick = () => {
+    if (mode === "playing") {
+      flashlightOn = !flashlightOn;
+      sfx.click();
+      updateHUD();
+    }
+  };
+
+  // Buton Bağlantıları
+  document.getElementById("btnPlayNow").onclick = () => { sfx.click(); startChapter(state.unlockedChapter); };
+  document.getElementById("btnOpenChapters").onclick = () => { sfx.click(); setMode("paused"); openPauseTab("chapters"); };
+  document.getElementById("btnOpenMarket").onclick = () => { sfx.click(); setMode("paused"); openPauseTab("market"); };
+  document.getElementById("btnOpenSettingsFromStart").onclick = () => { sfx.click(); setMode("paused"); openPauseTab("settings"); };
+  document.getElementById("btnMuteToggle").onclick = () => {
+    state.muted = !state.muted;
+    saveState();
+    updateHUD();
+  };
+  document.getElementById("pauseMuteBtn").onclick = () => {
+    state.muted = !state.muted;
+    saveState();
+    updateHUD();
+  };
+
+  document.getElementById("btnApplyAuth").onclick = () => applyAuthCode(document.getElementById("authCodeInput").value);
+  document.getElementById("pauseAuthBtn").onclick = () => applyAuthCode(document.getElementById("pauseAuthInput").value);
+
+  document.getElementById("btnFlash").onclick = () => {
+    if (mode === "playing") {
+      flashlightOn = !flashlightOn;
+      sfx.click();
+      updateHUD();
+    }
+  };
+  document.getElementById("btnNotebook").onclick = () => {
+    if (mode === "playing") { sfx.click(); setMode("notebook"); }
+    else if (mode === "notebook") { sfx.click(); setMode("playing"); }
+  };
+  document.getElementById("btnCloseNotebook").onclick = () => { sfx.click(); setMode("playing"); };
+  document.getElementById("btnMenu").onclick = () => { sfx.click(); setMode("paused"); openPauseTab("settings"); };
+  document.getElementById("btnResume").onclick = () => { sfx.click(); setMode("playing"); };
+
+  document.querySelectorAll("#pauseOverlay .tabs .btn").forEach(btn => {
+    btn.onclick = () => { sfx.click(); openPauseTab(btn.dataset.tab); };
+  });
+
+  document.getElementById("fovSlider").addEventListener("input", e => {
+    state.fov = Number(e.target.value);
+    document.getElementById("fovVal").textContent = `${state.fov}°`;
+  });
+  document.getElementById("sensSlider").addEventListener("input", e => {
+    state.sensitivity = Number(e.target.value);
+    document.getElementById("sensVal").textContent = `${state.sensitivity.toFixed(1)}x`;
+  });
+
+  document.getElementById("btnSaveAndExit").onclick = () => {
+    saveState();
+    sfx.click();
+    showToast("İlerleme ve ayarlar kaydedildi.");
+    setMode("menu");
+  };
+
+  document.getElementById("btnResetProgress").onclick = () => {
+    state = defaultState();
+    saveState();
+    sfx.wrong();
+    syncSettingsInputs();
+    renderChaptersGrid();
+    renderMarket();
+    updateHUD();
+    showToast("Tüm ilerleme sıfırlandı.");
+  };
+
+  document.getElementById("btnNextChapter").onclick = () => {
+    sfx.click();
+    startChapter(Math.min(CHAPTERS.length, currentChapter.id + 1));
+  };
+  document.getElementById("btnRetryChapter").onclick = () => {
+    sfx.click();
+    startChapter(currentChapter.id);
+  };
+  document.getElementById("btnSummaryToMenu").onclick = () => {
+    sfx.click();
+    setMode("menu");
+  };
+
+  updateHUD();
+})();
+</script>
+</body>
+</html>

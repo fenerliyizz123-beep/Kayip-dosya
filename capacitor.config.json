@@ -1,0 +1,11 @@
+{
+  "appId": "com.karanlikdosya.dedektif",
+  "appName": "Karanlık Dosya",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
